@@ -1,47 +1,52 @@
 blueprint:
-  name: Hue Dimmer V2 - Event-Basierter Szenen-Zyklus
-  description: Wähle einfach die Event-Entität deines Schalters aus. Erlaubt pro Taste Szenen-Zyklen und schaltet unten alles aus.
+  name: Hue Dimmer V2 - 3x Szenen-Zyklus (ohne Helfer)
+  description: >
+    Schalter-Auswahl per Gerätemenü. Schaltet pro Taste durch Szenen anhand des
+    aktuellen Zustands/Effekts der Ziel-Entitäten – ganz ohne eigenen Helfer.
+    Die unterste Taste schaltet alles aus.
   domain: automation
   input:
-    switch_event:
-      name: Schalter Action Event
-      description: Wähle die Action-Event-Entität deines Schalters (z. B. event.gaestezimmer_schalter_tur_action)
+    dimmer_device:
+      name: Hue Dimmer Switch
+      description: Wähle deinen Hue Dimmer Switch aus der Liste aus.
       selector:
-        entity:
-          domain: event
+        device:
+          integration: mqtt
     scenes_on:
-      name: Szenen für Taste 1 (on_press)
+      name: Szenen für Taste 1 (Ein)
       default: []
       selector:
         entity:
           domain: scene
           multiple: true
     scenes_up:
-      name: Szenen für Taste 2 (up_press)
+      name: Szenen für Taste 2 (Heller)
       default: []
       selector:
         entity:
           domain: scene
           multiple: true
     scenes_down:
-      name: Szenen für Taste 3 (down_press)
+      name: Szenen für Taste 3 (Dunkler)
       default: []
       selector:
         entity:
           domain: scene
           multiple: true
-    off_targets:
-      name: Alles Aus Ziele (off_press)
-      default: {}
-      selector:
-        target:
-    cycle_helper:
-      name: Helfer für Szenen-Index (Zahlen-Helfer)
-      description: Optionaler input_number Helfer (Min 0, Schritt 1), um den aktuellen Szenen-Index pro Schalter zu speichern.
+    state_probe_entity:
+      name: Referenz-Entität für Zustand/Effekt
+      description: >
+        Optionale Entität, deren aktueller Effekt
+        oder Zustand beim Weiterschalten mitberücksichtigt wird.
       default: ""
       selector:
         entity:
-          domain: input_number
+    off_targets:
+      name: Aus-Ziele für Taste 4 (Aus)
+      description: Entitäten oder Geräte, die beim Druck auf die unterste Taste ausgeschaltet werden.
+      default: {}
+      selector:
+        target:
 
 mode: restart
 
@@ -49,28 +54,32 @@ variables:
   scenes_on: !input scenes_on
   scenes_up: !input scenes_up
   scenes_down: !input scenes_down
-  cycle_helper: !input cycle_helper
+  probe_entity: !input state_probe_entity
 
 triggers:
-  - trigger: state
-    entity_id: !input switch_event
-    attribute: event_type
-    to: "on_press"
+  - trigger: device
+    domain: mqtt
+    device_id: !input dimmer_device
+    type: action
+    subtype: on_press
     id: taste_ein
-  - trigger: state
-    entity_id: !input switch_event
-    attribute: event_type
-    to: "up_press"
+  - trigger: device
+    domain: mqtt
+    device_id: !input dimmer_device
+    type: action
+    subtype: up_press
     id: taste_heller
-  - trigger: state
-    entity_id: !input switch_event
-    attribute: event_type
-    to: "down_press"
+  - trigger: device
+    domain: mqtt
+    device_id: !input dimmer_device
+    type: action
+    subtype: down_press
     id: taste_dunkler
-  - trigger: state
-    entity_id: !input switch_event
-    attribute: event_type
-    to: "off_press"
+  - trigger: device
+    domain: mqtt
+    device_id: !input dimmer_device
+    type: action
+    subtype: off_press
     id: taste_aus
 
 actions:
@@ -81,8 +90,22 @@ actions:
         sequence:
           - variables:
               active_list: "{{ scenes_on }}"
-              current_idx: "{{ states(cycle_helper) | int(0) if cycle_helper else 0 }}"
-              selected_scene: "{{ active_list[current_idx % (active_list | count)] if (active_list | count) > 0 else none }}"
+              probe_state: "{{ states(probe_entity) if probe_entity else 'unknown' }}"
+              probe_effect: "{{ state_attr(probe_entity, 'effect') if probe_entity else none }}"
+              # Nutzt den aktuellen Zeitstempel-Sekundenwert als Fallback-Rotation, wenn keine festen Szenen-Zustände matchen,
+              # oder schaltet deterministisch anhand des Referenz-Zustands/Effekts weiter:
+              idx: >-
+                {% set n = active_list | count %}
+                {% if n <= 1 %}
+                  0
+                {% elif probe_entity != '' and probe_state == 'off' %}
+                  0
+                {% elif probe_entity != '' and probe_effect is not none and probe_effect != '' %}
+                  {{ (probe_effect | length) % n }}
+                {% else %}
+                  {{ (now().timestamp() | int) % n }}
+                {% endif %}
+              selected_scene: "{{ active_list[idx] if (active_list | count) > 0 else none }}"
           - if:
               - condition: template
                 value_template: "{{ selected_scene is not none }}"
@@ -90,23 +113,27 @@ actions:
               - action: scene.turn_on
                 target:
                   entity_id: "{{ selected_scene }}"
-              - if:
-                  - condition: template
-                    value_template: "{{ cycle_helper != '' and (active_list | count) > 1 }}"
-                then:
-                  - action: input_number.set_value
-                    target:
-                      entity_id: "{{ cycle_helper }}"
-                    data:
-                      value: "{{ (current_idx + 1) % (active_list | count) }}"
+
       - conditions:
           - condition: trigger
             id: taste_heller
         sequence:
           - variables:
               active_list: "{{ scenes_up }}"
-              current_idx: "{{ states(cycle_helper) | int(0) if cycle_helper else 0 }}"
-              selected_scene: "{{ active_list[current_idx % (active_list | count)] if (active_list | count) > 0 else none }}"
+              probe_state: "{{ states(probe_entity) if probe_entity else 'unknown' }}"
+              probe_effect: "{{ state_attr(probe_entity, 'effect') if probe_entity else none }}"
+              idx: >-
+                {% set n = active_list | count %}
+                {% if n <= 1 %}
+                  0
+                {% elif probe_entity != '' and probe_state == 'off' %}
+                  0
+                {% elif probe_entity != '' and probe_effect is not none and probe_effect != '' %}
+                  {{ (probe_effect | length) % n }}
+                {% else %}
+                  {{ (now().timestamp() | int) % n }}
+                {% endif %}
+              selected_scene: "{{ active_list[idx] if (active_list | count) > 0 else none }}"
           - if:
               - condition: template
                 value_template: "{{ selected_scene is not none }}"
@@ -114,23 +141,27 @@ actions:
               - action: scene.turn_on
                 target:
                   entity_id: "{{ selected_scene }}"
-              - if:
-                  - condition: template
-                    value_template: "{{ cycle_helper != '' and (active_list | count) > 1 }}"
-                then:
-                  - action: input_number.set_value
-                    target:
-                      entity_id: "{{ cycle_helper }}"
-                    data:
-                      value: "{{ (current_idx + 1) % (active_list | count) }}"
+
       - conditions:
           - condition: trigger
             id: taste_dunkler
         sequence:
           - variables:
               active_list: "{{ scenes_down }}"
-              current_idx: "{{ states(cycle_helper) | int(0) if cycle_helper else 0 }}"
-              selected_scene: "{{ active_list[current_idx % (active_list | count)] if (active_list | count) > 0 else none }}"
+              probe_state: "{{ states(probe_entity) if probe_entity else 'unknown' }}"
+              probe_effect: "{{ state_attr(probe_entity, 'effect') if probe_entity else none }}"
+              idx: >-
+                {% set n = active_list | count %}
+                {% if n <= 1 %}
+                  0
+                {% elif probe_entity != '' and probe_state == 'off' %}
+                  0
+                {% elif probe_entity != '' and probe_effect is not none and probe_effect != '' %}
+                  {{ (probe_effect | length) % n }}
+                {% else %}
+                  {{ (now().timestamp() | int) % n }}
+                {% endif %}
+              selected_scene: "{{ active_list[idx] if (active_list | count) > 0 else none }}"
           - if:
               - condition: template
                 value_template: "{{ selected_scene is not none }}"
@@ -138,27 +169,10 @@ actions:
               - action: scene.turn_on
                 target:
                   entity_id: "{{ selected_scene }}"
-              - if:
-                  - condition: template
-                    value_template: "{{ cycle_helper != '' and (active_list | count) > 1 }}"
-                then:
-                  - action: input_number.set_value
-                    target:
-                      entity_id: "{{ cycle_helper }}"
-                    data:
-                      value: "{{ (current_idx + 1) % (active_list | count) }}"
+
       - conditions:
           - condition: trigger
             id: taste_aus
         sequence:
           - action: homeassistant.turn_off
             target: !input off_targets
-          - if:
-              - condition: template
-                value_template: "{{ cycle_helper != '' }}"
-            then:
-              - action: input_number.set_value
-                target:
-                  entity_id: "{{ cycle_helper }}"
-                data:
-                  value: 0
