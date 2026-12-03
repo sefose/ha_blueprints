@@ -1,0 +1,161 @@
+blueprint:
+  name: Hue Dimmer V2 - Szenen-Zyklus & Alles Aus
+  description: Startet pro Taste eine oder mehrere Szenen (bei Mehrfachdruck im Wechsel) und schaltet unten alles aus.
+  domain: automation
+  input:
+    mqtt_topic:
+      name: Zigbee2MQTT Action Topic
+      default: zigbee2mqtt/Gästezimmer Schalter Tür/action
+      selector:
+        text:
+    scenes_on:
+      name: Szenen für Taste Ein (on_press)
+      default: []
+      selector:
+        entity:
+          domain: scene
+          multiple: true
+    scenes_up:
+      name: Szenen für Taste Heller (up_press)
+      default: []
+      selector:
+        entity:
+          domain: scene
+          multiple: true
+    scenes_down:
+      name: Szenen für Taste Dunkler (down_press)
+      default: []
+      selector:
+        entity:
+          domain: scene
+          multiple: true
+    off_targets:
+      name: Alles Aus Ziele (off_press)
+      default: {}
+      selector:
+        target:
+    cycle_helper:
+      name: Helfer für Szenen-Index (Text oder Nummer)
+      description: Optionaler Helfer (input_text oder input_number), um beim Mehrfachdruck durch die Szenenliste zu schalten.
+      default: ""
+      selector:
+        entity:
+          domain:
+            - input_text
+            - input_number
+
+mode: restart
+
+variables:
+  scenes_on: !input scenes_on
+  scenes_up: !input scenes_up
+  scenes_down: !input scenes_down
+  cycle_helper: !input cycle_helper
+
+triggers:
+  - trigger: mqtt
+    id: taste_ein
+    topic: !input mqtt_topic
+    payload: on_press
+  - trigger: mqtt
+    id: taste_heller
+    topic: !input mqtt_topic
+    payload: up_press
+  - trigger: mqtt
+    id: taste_dunkler
+    topic: !input mqtt_topic
+    payload: down_press
+  - trigger: mqtt
+    id: taste_aus
+    topic: !input mqtt_topic
+    payload: off_press
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: taste_ein
+        sequence:
+          - variables:
+              active_list: "{{ scenes_on }}"
+              current_idx: "{{ states(cycle_helper) | int(0) if cycle_helper else 0 }}"
+              selected_scene: "{{ active_list[current_idx % (active_list | count)] if (active_list | count) > 0 else none }}"
+          - if:
+              - condition: template
+                value_template: "{{ selected_scene is not none }}"
+            then:
+              - action: scene.turn_on
+                target:
+                  entity_id: "{{ selected_scene }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ cycle_helper != '' and (active_list | count) > 1 }}"
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "{{ cycle_helper }}"
+                    data:
+                      value: "{{ (current_idx + 1) % (active_list | count) }}"
+      - conditions:
+          - condition: trigger
+            id: taste_heller
+        sequence:
+          - variables:
+              active_list: "{{ scenes_up }}"
+              current_idx: "{{ states(cycle_helper) | int(0) if cycle_helper else 0 }}"
+              selected_scene: "{{ active_list[current_idx % (active_list | count)] if (active_list | count) > 0 else none }}"
+          - if:
+              - condition: template
+                value_template: "{{ selected_scene is not none }}"
+            then:
+              - action: scene.turn_on
+                target:
+                  entity_id: "{{ selected_scene }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ cycle_helper != '' and (active_list | count) > 1 }}"
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "{{ cycle_helper }}"
+                    data:
+                      value: "{{ (current_idx + 1) % (active_list | count) }}"
+      - conditions:
+          - condition: trigger
+            id: taste_dunkler
+        sequence:
+          - variables:
+              active_list: "{{ scenes_down }}"
+              current_idx: "{{ states(cycle_helper) | int(0) if cycle_helper else 0 }}"
+              selected_scene: "{{ active_list[current_idx % (active_list | count)] if (active_list | count) > 0 else none }}"
+          - if:
+              - condition: template
+                value_template: "{{ selected_scene is not none }}"
+            then:
+              - action: scene.turn_on
+                target:
+                  entity_id: "{{ selected_scene }}"
+              - if:
+                  - condition: template
+                    value_template: "{{ cycle_helper != '' and (active_list | count) > 1 }}"
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "{{ cycle_helper }}"
+                    data:
+                      value: "{{ (current_idx + 1) % (active_list | count) }}"
+      - conditions:
+          - condition: trigger
+            id: taste_aus
+        sequence:
+          - action: homeassistant.turn_off
+            target: !input off_targets
+          - if:
+              - condition: template
+                value_template: "{{ cycle_helper != '' }}"
+            then:
+              - action: input_number.set_value
+                target:
+                  entity_id: "{{ cycle_helper }}"
+                data:
+                  value: 0
