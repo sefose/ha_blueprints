@@ -1,29 +1,30 @@
 blueprint:
-  name: Hue Dimmer V2 - Szenen-Zyklus & Alles Aus
-  description: Startet pro Taste eine oder mehrere Szenen (bei Mehrfachdruck im Wechsel) und schaltet unten alles aus.
+  name: Hue Dimmer V2 - Event-Basierter Szenen-Zyklus
+  description: Wähle einfach die Event-Entität deines Schalters aus. Erlaubt pro Taste Szenen-Zyklen und schaltet unten alles aus.
   domain: automation
   input:
-    mqtt_topic:
-      name: Zigbee2MQTT Action Topic
-      default: zigbee2mqtt/Gästezimmer Schalter Tür/action
+    switch_event:
+      name: Schalter Action Event
+      description: Wähle die Action-Event-Entität deines Schalters (z. B. event.gaestezimmer_schalter_tur_action)
       selector:
-        text:
+        entity:
+          domain: event
     scenes_on:
-      name: Szenen für Taste Ein (on_press)
+      name: Szenen für Taste 1 (on_press)
       default: []
       selector:
         entity:
           domain: scene
           multiple: true
     scenes_up:
-      name: Szenen für Taste Heller (up_press)
+      name: Szenen für Taste 2 (up_press)
       default: []
       selector:
         entity:
           domain: scene
           multiple: true
     scenes_down:
-      name: Szenen für Taste Dunkler (down_press)
+      name: Szenen für Taste 3 (down_press)
       default: []
       selector:
         entity:
@@ -35,14 +36,12 @@ blueprint:
       selector:
         target:
     cycle_helper:
-      name: Helfer für Szenen-Index (Text oder Nummer)
-      description: Optionaler Helfer (input_text oder input_number), um beim Mehrfachdruck durch die Szenenliste zu schalten.
+      name: Helfer für Szenen-Index (Zahlen-Helfer)
+      description: Optionaler input_number Helfer (Min 0, Schritt 1), um den aktuellen Szenen-Index pro Schalter zu speichern.
       default: ""
       selector:
         entity:
-          domain:
-            - input_text
-            - input_number
+          domain: input_number
 
 mode: restart
 
@@ -53,22 +52,26 @@ variables:
   cycle_helper: !input cycle_helper
 
 triggers:
-  - trigger: mqtt
+  - trigger: state
+    entity_id: !input switch_event
+    attribute: event_type
+    to: "on_press"
     id: taste_ein
-    topic: !input mqtt_topic
-    payload: on_press
-  - trigger: mqtt
+  - trigger: state
+    entity_id: !input switch_event
+    attribute: event_type
+    to: "up_press"
     id: taste_heller
-    topic: !input mqtt_topic
-    payload: up_press
-  - trigger: mqtt
+  - trigger: state
+    entity_id: !input switch_event
+    attribute: event_type
+    to: "down_press"
     id: taste_dunkler
-    topic: !input mqtt_topic
-    payload: down_press
-  - trigger: mqtt
+  - trigger: state
+    entity_id: !input switch_event
+    attribute: event_type
+    to: "off_press"
     id: taste_aus
-    topic: !input mqtt_topic
-    payload: off_press
 
 actions:
   - choose:
