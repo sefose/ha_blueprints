@@ -1,6 +1,6 @@
 blueprint:
-  name: "Hue Schalter (Z2M) - Licht Aus & Szenen-Schalter"
-  description: "Taste 1 schaltet aus. Taste 4 schaltet durch Szenen."
+  name: "Hue Schalter (Z2M) - Unten Aus & Oben Szenen"
+  description: "Taste unten (off_press / hue_press) schaltet aus. Taste oben (on_press) schaltet durch Szenen."
   domain: automation
   input:
     hue_device:
@@ -37,42 +37,42 @@ mode: single
 max_exceeded: silent
 
 trigger:
-  # --- Taste 1 (Oben) ---
-  - platform: device
-    domain: mqtt
-    device_id: !input hue_device
-    type: action
-    subtype: on_press
-    id: taste_1
-
-  # --- Taste 4 (Unten) ---
-  - platform: device
-    domain: mqtt
-    device_id: !input hue_device
-    type: action
-    subtype: hue_press
-    id: taste_4
+  # --- Taste Unten: Licht Aus ---
   - platform: device
     domain: mqtt
     device_id: !input hue_device
     type: action
     subtype: off_press
-    id: taste_4
+    id: taste_unten
+  - platform: device
+    domain: mqtt
+    device_id: !input hue_device
+    type: action
+    subtype: hue_press
+    id: taste_unten
+
+  # --- Taste Oben: Szenen ---
+  - platform: device
+    domain: mqtt
+    device_id: !input hue_device
+    type: action
+    subtype: on_press
+    id: taste_oben
 
 action:
   - choose:
-      # --- AKTION FÜR TASTE 1: LICHT AUS ---
+      # --- AKTION FÜR TASTE UNTEN: LICHT AUS ---
       - conditions:
           - condition: trigger
-            id: taste_1
+            id: taste_unten
         sequence:
           - action: light.turn_off
             target: !input light_target
 
-      # --- AKTION FÜR TASTE 4: SZENEN DURCHSCHALTEN ---
+      # --- AKTION FÜR TASTE OBEN: SZENEN DURCHSCHALTEN ---
       - conditions:
           - condition: trigger
-            id: taste_4
+            id: taste_oben
         sequence:
           - repeat:
               for_each: !input scene_list
@@ -82,43 +82,43 @@ action:
                   target:
                     entity_id: "{{ repeat.item }}"
 
-                # 2. Warten auf Taste 4 (Weiter) ODER Taste 1 (Abbruch)
+                # 2. Warten auf Taste Oben (Weiter) ODER Taste Unten (Abbruch & Aus)
                 - wait_for_trigger:
-                    # -- Taste 4 --
-                    - platform: device
-                      domain: mqtt
-                      device_id: !input hue_device
-                      type: action
-                      subtype: hue_press
-                      id: next
-                    - platform: device
-                      domain: mqtt
-                      device_id: !input hue_device
-                      type: action
-                      subtype: off_press
-                      id: next
-                    # -- Taste 1 --
+                    # -- Taste Oben (Nächste Szene) --
                     - platform: device
                       domain: mqtt
                       device_id: !input hue_device
                       type: action
                       subtype: on_press
-                      id: stop
+                      id: next
                     - platform: device
                       domain: mqtt
                       device_id: !input hue_device
                       type: action
                       subtype: on_hold
+                      id: next
+                    # -- Taste Unten (Abbruch & Aus) --
+                    - platform: device
+                      domain: mqtt
+                      device_id: !input hue_device
+                      type: action
+                      subtype: off_press
+                      id: stop
+                    - platform: device
+                      domain: mqtt
+                      device_id: !input hue_device
+                      type: action
+                      subtype: hue_press
                       id: stop
                   timeout:
                     seconds: !input reset_timeout
                   continue_on_timeout: false
 
-                # 3. Prüfen, was gedrückt wurde: Wenn Taste 1 gedrückt wurde -> Licht aus & Schleife stoppen
+                # 3. Prüfen, was gedrückt wurde: Wenn Taste Unten gedrückt wurde -> Licht aus & Schleife stoppen
                 - if:
                     - condition: template
                       value_template: "{{ wait.trigger is not none and wait.trigger.id == 'stop' }}"
                   then:
                     - action: light.turn_off
                       target: !input light_target
-                    - stop: "Abbruch und Ausgeschaltet mit Taste 1"
+                    - stop: "Abbruch und Ausgeschaltet mit Taste unten"
