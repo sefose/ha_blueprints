@@ -12,10 +12,7 @@ blueprint:
       name: Wall Switch
       description: Wähle dein Hue Wall Switch Module (Zigbee2MQTT).
       selector:
-        device:
-          filter:
-            - integration: mqtt
-          multiple: false
+        device: {}
     trigger_subtype:
       name: Auslöser-Aktion
       description: Meist left_press_release oder right_press_release (single_rocker).
