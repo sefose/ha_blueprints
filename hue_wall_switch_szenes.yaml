@@ -1,23 +1,27 @@
+
 blueprint:
   homeassistant:
-    min_version: "2024.10.0"
-  name: Hue Wall Switch Module (RDM001/RDM004) – Szenenzyklus mit Pause-Reset
+    min_version: "2024.6.0"
+  author: ChatGPT
+  name: Hue Wall Switch Module (RDM001/RDM004) – Szenenzyklus
   description: >
-    Schaltet bei jedem Druck auf die gewählte Wippe durch die Szenenliste.
-    Läuft das Zeitfenster ab, endet der Lauf und der nächste Druck
-    startet wieder bei Szene 1.
+    Schaltet bei jedem Tastendruck auf der gewählten Wippe
+    durch eine Szenenliste. Nach Ablauf des Zeitfensters
+    startet der nächste Tastendruck wieder bei Szene 1.
   domain: automation
 
   input:
     switch_device:
       name: Wall Switch
-      description: Wähle dein Hue Wall Switch Module (Zigbee2MQTT).
+      description: Hue Wall Switch Module (Zigbee2MQTT).
       selector:
-        device: {}
+        device:
+          filter:
+            - integration: mqtt
+          multiple: false
 
     trigger_subtype:
       name: Auslöser-Aktion
-      description: Wähle die gewünschte Wippe.
       default: left_press_release
       selector:
         select:
@@ -29,7 +33,6 @@ blueprint:
 
     scenes:
       name: Szenen in Reihenfolge
-      description: Reihenfolge der Szenen beim Durchschalten.
       default: []
       selector:
         entity:
@@ -52,17 +55,42 @@ max_exceeded: silent
 
 variables:
   scenes: !input scenes
+  trigger_subtype: !input trigger_subtype
 
-triggers:
-  - trigger: device
+trigger:
+  - platform: device
     domain: mqtt
     device_id: !input switch_device
     type: action
-    subtype: !input trigger_subtype
+    subtype: left_press
+    id: left_press
 
-conditions: []
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: left_press_release
+    id: left_press_release
 
-actions:
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: right_press
+    id: right_press
+
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: right_press_release
+    id: right_press_release
+
+condition:
+  - condition: template
+    value_template: "{{ trigger.id == trigger_subtype }}"
+
+action:
   - variables:
       idx: 0
       anzahl: "{{ scenes | count }}"
@@ -78,16 +106,40 @@ actions:
         - condition: template
           value_template: "{{ true }}"
       sequence:
+
         - action: scene.turn_on
           target:
             entity_id: "{{ scenes[idx | int] }}"
 
         - wait_for_trigger:
-            - trigger: device
+            - platform: device
               domain: mqtt
               device_id: !input switch_device
               type: action
-              subtype: !input trigger_subtype
+              subtype: left_press
+              id: left_press
+
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device
+              type: action
+              subtype: left_press_release
+              id: left_press_release
+
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device
+              type: action
+              subtype: right_press
+              id: right_press
+
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device
+              type: action
+              subtype: right_press_release
+              id: right_press_release
+
           timeout:
             seconds: !input reset_timeout
           continue_on_timeout: true
@@ -96,7 +148,11 @@ actions:
             - condition: template
               value_template: "{{ wait.trigger is none }}"
           then:
-            - stop: "Zeitfenster abgelaufen – nächster Druck startet bei Szene 1"
+            - stop: "Zeitfenster abgelaufen – Reset auf Szene 1"
 
-        - variables:
-            idx: "{{ (idx | int + 1) % (anzahl | int) }}"
+        - if:
+            - condition: template
+              value_template: "{{ wait.trigger.id == trigger_subtype }}"
+          then:
+            - variables:
+                idx: "{{ (idx | int + 1) % (anzahl | int) }}"
