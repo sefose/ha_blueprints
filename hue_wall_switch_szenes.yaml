@@ -1,12 +1,17 @@
 blueprint:
-  name: Hue Wall Switch – Szenenzyklus (Entity-Auswahl)
+  name: Hue Wall Switch – Szenenzyklus (Event-Auswahl)
   domain: automation
   input:
-    action_entity:
-      name: Action-Entität (Zigbee2MQTT)
+    action_event:
+      name: Event-Entität (Zigbee2MQTT)
       selector:
         entity:
-          domain: sensor
+          domain: event
+    event_type_filter:
+      name: Event-Typ / Action
+      default: left_press_release
+      selector:
+        text:
     scenes:
       name: Szenen in Reihenfolge
       default: []
@@ -27,13 +32,17 @@ mode: restart
 max_exceeded: silent
 
 variables:
-  action_entity: !input action_entity
+  action_event: !input action_event
+  event_type_filter: !input event_type_filter
   scenes: !input scenes
 
 triggers:
   - trigger: state
-    entity_id: !input action_entity
-    to: left_press_release
+    entity_id: !input action_event
+
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.event_type | default('') == event_type_filter }}"
 
 actions:
   - variables:
@@ -54,8 +63,7 @@ actions:
             entity_id: "{{ scenes[idx] }}"
         - wait_for_trigger:
             - trigger: state
-              entity_id: !input action_entity
-              to: left_press_release
+              entity_id: !input action_event
           timeout:
             seconds: !input reset_timeout
           continue_on_timeout: true
@@ -64,5 +72,10 @@ actions:
               value_template: "{{ wait.trigger is none }}"
           then:
             - stop: "Zeitfenster abgelaufen"
+        - if:
+            - condition: template
+              value_template: "{{ wait.trigger.to_state.attributes.event_type | default('') != event_type_filter }}"
+          then:
+            - continue
         - variables:
             idx: "{{ (idx + 1) % anzahl }}"
