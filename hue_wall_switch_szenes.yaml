@@ -1,22 +1,12 @@
 blueprint:
-  name: Hue Wall Switch – Szenenzyklus mit Pause-Reset
-  description: >
-    Schaltet bei jedem Druck durch die Szenenliste (ohne Helfer, ohne configuration.yaml).
-    Läuft das Zeitfenster ab, endet der Lauf und der nächste Druck startet wieder bei Szene 1.
+  name: Hue Wall Switch – Szenenzyklus (Entity-Auswahl)
   domain: automation
   input:
-    switch_device:
-      name: Hue Wall Switch Module (Zigbee2MQTT)
-      description: Wähle deinen Wandschalter aus der Liste aus.
+    action_entity:
+      name: Action-Entität (Zigbee2MQTT)
       selector:
-        device:
-          integration: mqtt
-    action_subtype:
-      name: Action Subtype
-      description: z. B. left_press_release bei single_rocker.
-      default: left_press_release
-      selector:
-        text:
+        entity:
+          domain: sensor
     scenes:
       name: Szenen in Reihenfolge
       default: []
@@ -37,14 +27,13 @@ mode: restart
 max_exceeded: silent
 
 variables:
+  action_entity: !input action_entity
   scenes: !input scenes
 
 triggers:
-  - trigger: device
-    domain: mqtt
-    device_id: !input switch_device
-    type: action
-    subtype: !input action_subtype
+  - trigger: state
+    entity_id: !input action_entity
+    to: left_press_release
 
 actions:
   - variables:
@@ -64,11 +53,9 @@ actions:
           target:
             entity_id: "{{ scenes[idx] }}"
         - wait_for_trigger:
-            - trigger: device
-              domain: mqtt
-              device_id: !input switch_device
-              type: action
-              subtype: !input action_subtype
+            - trigger: state
+              entity_id: !input action_entity
+              to: left_press_release
           timeout:
             seconds: !input reset_timeout
           continue_on_timeout: true
@@ -76,6 +63,6 @@ actions:
             - condition: template
               value_template: "{{ wait.trigger is none }}"
           then:
-            - stop: "Zeitfenster abgelaufen -> nächster Druck startet bei Szene 1"
+            - stop: "Zeitfenster abgelaufen"
         - variables:
             idx: "{{ (idx + 1) % anzahl }}"
