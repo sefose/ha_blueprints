@@ -1,4 +1,3 @@
-```yaml
 blueprint:
   name: Hue Wall Switch Module (RDM001/RDM004) – Szenenzyklus mit Pause-Reset
   description: >
@@ -142,4 +141,3 @@ action:
 
         - variables:
             idx: "{{ (idx | int + 1) % (anzahl | int) }}"
-```
