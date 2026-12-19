@@ -17,7 +17,7 @@ blueprint:
 
     trigger_subtype:
       name: Auslöser-Aktion
-      description: Meist left_press_release oder right_press_release.
+      description: Wähle die gewünschte Wippe.
       default: left_press_release
       selector:
         select:
@@ -103,7 +103,6 @@ action:
         - condition: template
           value_template: "{{ true }}"
       sequence:
-
         - action: scene.turn_on
           target:
             entity_id: "{{ scenes[idx | int] }}"
@@ -113,8 +112,22 @@ action:
               domain: mqtt
               device_id: !input switch_device
               type: action
+              subtype: left_press
+              id: left_press
+
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device
+              type: action
               subtype: left_press_release
               id: left_press_release
+
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device
+              type: action
+              subtype: right_press
+              id: right_press
 
             - platform: device
               domain: mqtt
