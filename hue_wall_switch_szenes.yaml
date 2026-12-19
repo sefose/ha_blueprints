@@ -1,0 +1,89 @@
+blueprint:
+  name: Hue Wall Switch – Szenenzyklus mit Pause-Reset
+  description: >
+    Schaltet bei jedem Druck durch die Szenenliste (ohne Helfer, ohne configuration.yaml).
+    Läuft das Zeitfenster ab, endet der Lauf und der nächste Druck startet wieder bei Szene 1.
+  domain: automation
+  input:
+    z2m_device_name:
+      name: Zigbee2MQTT Gerätename
+      default: bad_wandschalter
+      selector:
+        text:
+    action_payload:
+      name: Action Payload
+      default: left_press_release
+      selector:
+        text:
+    scenes:
+      name: Szenen in Reihenfolge
+      default: []
+      selector:
+        entity:
+          domain: scene
+          multiple: true
+    reset_timeout:
+      name: Zeitfenster bis Reset (Sekunden)
+      default: 15
+      selector:
+        number:
+          min: 2
+          max: 3600
+          unit_of_measurement: s
+
+mode: restart
+max_exceeded: silent
+
+variables:
+  z2m_name: !input z2m_device_name
+  action_payload: !input action_payload
+  scenes: !input scenes
+  timeout_seconds: !input reset_timeout
+
+triggers:
+  - trigger: mqtt
+    topic: zigbee2mqtt/+/action
+
+conditions:
+  - condition: template
+    value_template: >
+      {{ trigger.topic == 'zigbee2mqtt/' ~ z2m_name ~ '/action'
+         and trigger.payload == action_payload }}
+
+actions:
+  - variables:
+      idx: 0
+      anzahl: "{{ scenes | count }}"
+  - if:
+      - condition: template
+        value_template: "{{ anzahl == 0 }}"
+    then:
+      - stop: "Keine Szenen konfiguriert"
+  - repeat:
+      while:
+        - condition: template
+          value_template: "{{ true }}"
+      sequence:
+        - action: scene.turn_on
+          target:
+            entity_id: "{{ scenes[idx] }}"
+        - wait_for_trigger:
+            - trigger: mqtt
+              topic: zigbee2mqtt/+/action
+          timeout:
+            seconds: 15
+          continue_on_timeout: true
+        - if:
+            - condition: template
+              value_template: "{{ wait.trigger is none }}"
+          then:
+            - stop: "Zeitfenster abgelaufen -> nächster Druck startet bei Szene 1"
+        - if:
+            - condition: template
+              value_template: >
+                {{ wait.trigger.topic != 'zigbee2mqtt/' ~ z2m_name ~ '/action'
+                   or wait.trigger.payload != action_payload }}
+          then:
+            - continue
+        - variables:
+            idx: "{{ (idx + 1) % anzahl }}"
