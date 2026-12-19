@@ -3,7 +3,8 @@ blueprint:
     min_version: "2024.6.0"
 
   author: sefose
-  name: Hue Wall Switch Module (RDM001/RDM004) – Szenenzyklus mit AUS
+
+  name: Hue Wall Switch Module (RDM001/RDM004) - Szenenzyklus mit AUS
 
   description: >
     Schaltet bei jedem Tastendruck abwechselnd
@@ -12,14 +13,15 @@ blueprint:
     Reihenfolge:
     Szene 1 -> AUS -> Szene 2 -> AUS -> ...
 
-    Nach Ablauf des Zeitfensters beginnt der Zyklus
-    wieder mit Szene 1.
+    Nach Ablauf des Zeitfensters startet der
+    nächste Tastendruck wieder bei Szene 1.
 
   domain: automation
 
   input:
     switch_device:
       name: Wall Switch
+      description: Hue Wall Switch Module (Zigbee2MQTT).
       selector:
         device:
           filter:
@@ -47,6 +49,9 @@ blueprint:
 
     lights:
       name: Leuchten zum Ausschalten
+      description: >
+        Diese Leuchten werden bei jedem zweiten
+        Tastendruck ausgeschaltet.
       selector:
         entity:
           domain: light
@@ -105,17 +110,19 @@ condition:
     value_template: "{{ trigger.id == trigger_subtype }}"
 
 action:
+  # Initialisierung
   - variables:
-      idx: 0
+      schritt: 0
       anzahl: "{{ scenes | count }}"
-      licht_an: false
 
+  # Prüfen, ob Szenen vorhanden sind
   - if:
       - condition: template
         value_template: "{{ anzahl | int == 0 }}"
     then:
       - stop: "Keine Szenen konfiguriert"
 
+  # Szenenzyklus
   - repeat:
       while:
         - condition: template
@@ -123,68 +130,83 @@ action:
 
       sequence:
 
-        # Szene einschalten
-        - if:
-            - condition: template
-              value_template: "{{ not licht_an }}"
-          then:
-            - action: scene.turn_on
-              target:
-                entity_id: "{{ scenes[idx | int] }}"
+        # Gerade Schritte = Szene einschalten
+        # Ungerade Schritte = Licht ausschalten
+        - choose:
+            - conditions:
+                - condition: template
+                  value_template: >
+                    {{ (schritt | int) % 2 == 0 }}
 
-            - variables:
-                licht_an: true
+              sequence:
+                # Szenenindex berechnen
+                - variables:
+                    idx: >
+                      {{ ((schritt | int) // 2) % (anzahl | int) }}
 
-          else:
+                # Szene einschalten
+                - action: scene.turn_on
+                  target:
+                    entity_id: "{{ scenes[idx | int] }}"
+
+          default:
             # Licht ausschalten
             - action: light.turn_off
               target:
                 entity_id: "{{ lights }}"
 
-            - variables:
-                licht_an: false
-                idx: "{{ (idx | int + 1) % (anzahl | int) }}"
+        # Schritt weiterzählen
+        - variables:
+            schritt: "{{ schritt | int + 1 }}"
 
-        # Auf nächsten Tastendruck warten
-        - wait_for_trigger:
-            - platform: device
-              domain: mqtt
-              device_id: !input switch_device
-              type: action
-              subtype: left_press
-              id: left_press
+        # Auf nächsten gültigen Tastendruck warten
+        - repeat:
+            sequence:
+              - wait_for_trigger:
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: left_press
+                    id: left_press
 
-            - platform: device
-              domain: mqtt
-              device_id: !input switch_device
-              type: action
-              subtype: left_press_release
-              id: left_press_release
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: left_press_release
+                    id: left_press_release
 
-            - platform: device
-              domain: mqtt
-              device_id: !input switch_device
-              type: action
-              subtype: right_press
-              id: right_press
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: right_press
+                    id: right_press
 
-            - platform: device
-              domain: mqtt
-              device_id: !input switch_device
-              type: action
-              subtype: right_press_release
-              id: right_press_release
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: right_press_release
+                    id: right_press_release
 
-          timeout:
-            seconds: !input reset_timeout
+                timeout:
+                  seconds: !input reset_timeout
 
-          continue_on_timeout: true
+                continue_on_timeout: true
 
-        # Zeitfenster abgelaufen
+            until:
+              - condition: template
+                value_template: >
+                  {{
+                    wait.trigger is none
+                    or wait.trigger.id == trigger_subtype
+                  }}
+
+        # Timeout prüfen
         - if:
             - condition: template
               value_template: "{{ wait.trigger is none }}"
           then:
-            - stop: "Zeitfenster abgelaufen"
-
-        # Nur gewählte Taste 
+            - stop: "Zeitfenster abgelaufen - Reset"
