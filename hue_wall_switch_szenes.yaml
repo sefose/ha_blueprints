@@ -1,19 +1,25 @@
-
 blueprint:
   homeassistant:
     min_version: "2024.6.0"
-  author: ChatGPT
-  name: Hue Wall Switch Module (RDM001/RDM004) – Szenenzyklus
+
+  author: sefose
+  name: Hue Wall Switch Module (RDM001/RDM004) – Szenenzyklus mit AUS
+
   description: >
-    Schaltet bei jedem Tastendruck auf der gewählten Wippe
-    durch eine Szenenliste. Nach Ablauf des Zeitfensters
-    startet der nächste Tastendruck wieder bei Szene 1.
+    Schaltet bei jedem Tastendruck abwechselnd
+    eine Szene ein und die ausgewählten Leuchten aus.
+
+    Reihenfolge:
+    Szene 1 -> AUS -> Szene 2 -> AUS -> ...
+
+    Nach Ablauf des Zeitfensters beginnt der Zyklus
+    wieder mit Szene 1.
+
   domain: automation
 
   input:
     switch_device:
       name: Wall Switch
-      description: Hue Wall Switch Module (Zigbee2MQTT).
       selector:
         device:
           filter:
@@ -39,6 +45,13 @@ blueprint:
           domain: scene
           multiple: true
 
+    lights:
+      name: Leuchten zum Ausschalten
+      selector:
+        entity:
+          domain: light
+          multiple: true
+
     reset_timeout:
       name: Zeitfenster bis Reset (Sekunden)
       default: 15
@@ -50,11 +63,12 @@ blueprint:
           mode: box
           unit_of_measurement: s
 
-mode: restart
+mode: single
 max_exceeded: silent
 
 variables:
   scenes: !input scenes
+  lights: !input lights
   trigger_subtype: !input trigger_subtype
 
 trigger:
@@ -94,6 +108,7 @@ action:
   - variables:
       idx: 0
       anzahl: "{{ scenes | count }}"
+      licht_an: false
 
   - if:
       - condition: template
@@ -105,12 +120,32 @@ action:
       while:
         - condition: template
           value_template: "{{ true }}"
+
       sequence:
 
-        - action: scene.turn_on
-          target:
-            entity_id: "{{ scenes[idx | int] }}"
+        # Szene einschalten
+        - if:
+            - condition: template
+              value_template: "{{ not licht_an }}"
+          then:
+            - action: scene.turn_on
+              target:
+                entity_id: "{{ scenes[idx | int] }}"
 
+            - variables:
+                licht_an: true
+
+          else:
+            # Licht ausschalten
+            - action: light.turn_off
+              target:
+                entity_id: "{{ lights }}"
+
+            - variables:
+                licht_an: false
+                idx: "{{ (idx | int + 1) % (anzahl | int) }}"
+
+        # Auf nächsten Tastendruck warten
         - wait_for_trigger:
             - platform: device
               domain: mqtt
@@ -142,17 +177,14 @@ action:
 
           timeout:
             seconds: !input reset_timeout
+
           continue_on_timeout: true
 
+        # Zeitfenster abgelaufen
         - if:
             - condition: template
               value_template: "{{ wait.trigger is none }}"
           then:
-            - stop: "Zeitfenster abgelaufen – Reset auf Szene 1"
+            - stop: "Zeitfenster abgelaufen"
 
-        - if:
-            - condition: template
-              value_template: "{{ wait.trigger.id == trigger_subtype }}"
-          then:
-            - variables:
-                idx: "{{ (idx | int + 1) % (anzahl | int) }}"
+        # Nur gewählte Taste 
