@@ -1,11 +1,13 @@
+```yaml
 blueprint:
-  homeassistant:
-    min_version: 2024.6.0
   name: Hue Wall Switch Module (RDM001/RDM004) – Szenenzyklus mit Pause-Reset
   description: >
-    Schaltet bei jedem Druck auf die gewählte Wippe durch die Szenenliste (ohne Helfer, ohne configuration.yaml).
-    Läuft das Zeitfenster ab, endet der Lauf und der nächste Druck startet wieder bei Szene 1.
+    Schaltet bei jedem Druck auf die gewählte Wippe durch die Szenenliste.
+    Läuft das Zeitfenster ab, endet der Lauf und der nächste Druck
+    startet wieder bei Szene 1.
   domain: automation
+  homeassistant:
+    min_version: "2024.6.0"
 
   input:
     switch_device:
@@ -13,9 +15,10 @@ blueprint:
       description: Wähle dein Hue Wall Switch Module (Zigbee2MQTT).
       selector:
         device: {}
+
     trigger_subtype:
       name: Auslöser-Aktion
-      description: Meist left_press_release oder right_press_release (single_rocker).
+      description: Meist left_press_release oder right_press_release.
       default: left_press_release
       selector:
         select:
@@ -24,6 +27,7 @@ blueprint:
             - left_press_release
             - right_press
             - right_press_release
+
     scenes:
       name: Szenen in Reihenfolge
       description: Reihenfolge der Szenen beim Durchschalten.
@@ -32,6 +36,7 @@ blueprint:
         entity:
           domain: scene
           multiple: true
+
     reset_timeout:
       name: Zeitfenster bis Reset (Sekunden)
       default: 15
@@ -49,78 +54,92 @@ max_exceeded: silent
 variables:
   scenes: !input scenes
   trigger_subtype: !input trigger_subtype
-  switch_device: !input switch_device
 
-triggers:
-  - trigger: device
+trigger:
+  - platform: device
     domain: mqtt
     device_id: !input switch_device
     type: action
     subtype: left_press
     id: left_press
-  - trigger: device
+
+  - platform: device
     domain: mqtt
     device_id: !input switch_device
     type: action
     subtype: left_press_release
     id: left_press_release
-  - trigger: device
+
+  - platform: device
     domain: mqtt
     device_id: !input switch_device
     type: action
     subtype: right_press
     id: right_press
-  - trigger: device
+
+  - platform: device
     domain: mqtt
     device_id: !input switch_device
     type: action
     subtype: right_press_release
     id: right_press_release
 
-conditions:
+condition:
   - condition: template
     value_template: "{{ trigger.id == trigger_subtype }}"
 
-actions:
+action:
   - variables:
       idx: 0
-      anzahl: "{{ scenes | count }}"
+      anzahl: "{{ scenes | count | int }}"
+
   - if:
       - condition: template
-        value_template: "{{ anzahl == 0 }}"
+        value_template: "{{ anzahl | int == 0 }}"
     then:
       - stop: "Keine Szenen konfiguriert"
+
   - repeat:
       while:
         - condition: template
           value_template: "{{ true }}"
       sequence:
+
         - action: scene.turn_on
           target:
-            entity_id: "{{ scenes[idx] }}"
+            entity_id: "{{ scenes[idx | int] }}"
+
         - wait_for_trigger:
-            - trigger: device
+            - platform: device
               domain: mqtt
               device_id: !input switch_device
               type: action
               subtype: left_press_release
-            - trigger: device
+              id: left_press_release
+
+            - platform: device
               domain: mqtt
               device_id: !input switch_device
               type: action
               subtype: right_press_release
+              id: right_press_release
+
           timeout:
             seconds: !input reset_timeout
           continue_on_timeout: true
+
         - if:
             - condition: template
               value_template: "{{ wait.trigger is none }}"
           then:
-            - stop: "Zeitfenster abgelaufen -> nächster Druck startet bei Szene 1"
+            - stop: "Zeitfenster abgelaufen – nächster Druck startet bei Szene 1"
+
         - if:
             - condition: template
-              value_template: "{{ wait.trigger.id | default('') != trigger_subtype }}"
+              value_template: "{{ wait.trigger.id != trigger_subtype }}"
           then:
             - continue
+
         - variables:
-            idx: "{{ (idx + 1) % anzahl }}"
+            idx: "{{ (idx | int + 1) % (anzahl | int) }}"
+```
