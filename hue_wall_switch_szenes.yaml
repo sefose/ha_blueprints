@@ -10,6 +10,10 @@ blueprint:
     Schaltet bei jedem Tastendruck abwechselnd
     eine Szene ein und die ausgewählten Leuchten aus.
 
+    Ist beim Start (nach Reset/Timeout) mindestens eine der
+    ausgewählten Leuchten eingeschaltet, wird zuerst AUS
+    ausgeführt.
+
     Reihenfolge:
     Szene 1 -> AUS -> Szene 2 -> AUS -> ...
 
@@ -50,7 +54,7 @@ blueprint:
     lights:
       name: Leuchten zum Ausschalten
       description: >
-        Diese Leuchten werden bei jedem zweiten
+        Diese Leuchten werden geprüft und bei jedem zweiten
         Tastendruck ausgeschaltet.
       selector:
         entity:
@@ -110,17 +114,30 @@ condition:
     value_template: "{{ trigger.id == trigger_subtype }}"
 
 action:
-  # Initialisierung
-  - variables:
-      schritt: 0
-      anzahl: "{{ scenes | count }}"
-
   # Prüfen, ob Szenen vorhanden sind
+  - variables:
+      anzahl: "{{ scenes | count }}"
   - if:
       - condition: template
         value_template: "{{ anzahl | int == 0 }}"
     then:
       - stop: "Keine Szenen konfiguriert"
+
+  # Erst-Check: Wenn Leuchten bereits an sind, zuerst ausschalten und sauber beenden
+  - if:
+      - condition: template
+        value_template: >
+          {% set targets = expand(lights) | map(attribute='entity_id') | list %}
+          {{ targets | select('is_state', 'on') | list | count > 0 }}
+    then:
+      - action: light.turn_off
+        target:
+          entity_id: "{{ lights }}"
+      - stop: "Leuchten waren aktiv - zuerst ausgeschaltet"
+
+  # Initialisierung für den Szenenzyklus
+  - variables:
+      schritt: 0
 
   # Szenenzyklus
   - repeat:
@@ -129,28 +146,20 @@ action:
           value_template: "{{ true }}"
 
       sequence:
-
         # Gerade Schritte = Szene einschalten
         # Ungerade Schritte = Licht ausschalten
         - choose:
             - conditions:
                 - condition: template
-                  value_template: >
-                    {{ (schritt | int) % 2 == 0 }}
-
+                  value_template: "{{ (schritt | int) % 2 == 0 }}"
               sequence:
-                # Szenenindex berechnen
                 - variables:
-                    idx: >
-                      {{ ((schritt | int) // 2) % (anzahl | int) }}
-
-                # Szene einschalten
+                    idx: "{{ ((schritt | int) // 2) % (anzahl | int) }}"
                 - action: scene.turn_on
                   target:
                     entity_id: "{{ scenes[idx | int] }}"
 
           default:
-            # Licht ausschalten
             - action: light.turn_off
               target:
                 entity_id: "{{ lights }}"
@@ -193,7 +202,6 @@ action:
 
                 timeout:
                   seconds: !input reset_timeout
-
                 continue_on_timeout: true
 
             until:
