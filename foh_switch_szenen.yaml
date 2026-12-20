@@ -4,22 +4,26 @@ blueprint:
 
   author: sefose
 
-  name: Senic Friends of Hue (PTM 215Z) Szenenzyklus + Aus-Gruppen
+  name: Senic Friends of Hue (PTM 215Z) - 2 Schalter, 3x Szenenzyklus + Aus
 
   description: >
-    Schaltet für Oben Links (1), Oben Rechts (3) und Beide Oben (1+3) jeweils
-    eine eigene Szenenliste reihum durch (ohne Hilfszähler, über
-    wait_for_trigger + Timeout). Reagiert auf press- und release-Events
-    gleichermaßen. Die unteren Tasten schalten gezielt links, rechts oder
-    beide Lichtgruppen aus.
+    Wie der Einzel-Blueprint, aber für bis zu zwei Senic-Schalter mit
+    identischer Belegung (ohne Hilfszähler, über wait_for_trigger + Timeout).
 
   domain: automation
 
   input:
-    switch_device:
-      name: Schalter (Gerät)
-      description: >
-        Senic Friends of Hue Schalter in Home Assistant (Zigbee2MQTT).
+    switch_device_1:
+      name: Schalter 1 (Gerät)
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+          multiple: false
+
+    switch_device_2:
+      name: Schalter 2 (Gerät, optional)
+      default: ""
       selector:
         device:
           filter:
@@ -28,7 +32,6 @@ blueprint:
 
     scenes_left:
       name: Szenen - Oben Links (1)
-      description: Reihenfolge der Szenen für die linke obere Taste.
       default: []
       selector:
         entity:
@@ -37,7 +40,6 @@ blueprint:
 
     scenes_right:
       name: Szenen - Oben Rechts (3)
-      description: Reihenfolge der Szenen für die rechte obere Taste.
       default: []
       selector:
         entity:
@@ -46,7 +48,6 @@ blueprint:
 
     scenes_both:
       name: Szenen - Beide Oben (1+3)
-      description: Reihenfolge der Szenen, wenn beide oberen Tasten gleichzeitig gedrückt werden.
       default: []
       selector:
         entity:
@@ -102,73 +103,146 @@ variables:
 trigger:
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_1
     id: press_1
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_1_release
     id: press_1
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_3
     id: press_3
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_3_release
     id: press_3
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_1_and_3
     id: press_1_and_3
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_1_and_3_release
     id: press_1_and_3
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_2
     id: press_2
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_2_release
     id: press_2
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_4
     id: press_4
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_4_release
     id: press_4
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
     type: action
     subtype: press_2_and_4
     id: press_2_and_4
   - platform: device
     domain: mqtt
-    device_id: !input switch_device
+    device_id: !input switch_device_1
+    type: action
+    subtype: press_2_and_4_release
+    id: press_2_and_4
+
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_1
+    id: press_1
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_1_release
+    id: press_1
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_3
+    id: press_3
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_3_release
+    id: press_3
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_1_and_3
+    id: press_1_and_3
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_1_and_3_release
+    id: press_1_and_3
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_2
+    id: press_2
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_2_release
+    id: press_2
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_4
+    id: press_4
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_4_release
+    id: press_4
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
+    type: action
+    subtype: press_2_and_4
+    id: press_2_and_4
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device_2
     type: action
     subtype: press_2_and_4_release
     id: press_2_and_4
@@ -251,73 +325,146 @@ action:
         - wait_for_trigger:
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_1
               id: press_1
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_1_release
               id: press_1
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_3
               id: press_3
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_3_release
               id: press_3
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_1_and_3
               id: press_1_and_3
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_1_and_3_release
               id: press_1_and_3
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_2
               id: press_2
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_2_release
               id: press_2
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_4
               id: press_4
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_4_release
               id: press_4
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
               type: action
               subtype: press_2_and_4
               id: press_2_and_4
             - platform: device
               domain: mqtt
-              device_id: !input switch_device
+              device_id: !input switch_device_1
+              type: action
+              subtype: press_2_and_4_release
+              id: press_2_and_4
+
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_1
+              id: press_1
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_1_release
+              id: press_1
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_3
+              id: press_3
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_3_release
+              id: press_3
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_1_and_3
+              id: press_1_and_3
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_1_and_3_release
+              id: press_1_and_3
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_2
+              id: press_2
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_2_release
+              id: press_2
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_4
+              id: press_4
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_4_release
+              id: press_4
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
+              type: action
+              subtype: press_2_and_4
+              id: press_2_and_4
+            - platform: device
+              domain: mqtt
+              device_id: !input switch_device_2
               type: action
               subtype: press_2_and_4_release
               id: press_2_and_4
