@@ -1,0 +1,296 @@
+blueprint:
+  homeassistant:
+    min_version: "2024.6.0"
+
+  author: sefose
+
+  name: Senic Friends of Hue (PTM 215Z) - Szenenzyklus + Aus-Gruppen
+
+  description: >
+    Schaltet bei jedem Tastendruck auf die oberen Tasten reihum durch die
+    ausgewählten Szenen (ohne Hilfszähler, über wait_for_trigger + Timeout).
+    Die unteren Tasten schalten gezielt links, rechts oder beide Gruppen aus.
+
+  domain: automation
+
+  input:
+    switch_device:
+      name: Schalter (Gerät)
+      description: >
+        Senic Friends of Hue Schalter in Home Assistant (falls unsupported
+        ohne Device-Trigger, zusätzlich unten das Action-Topic angeben).
+      selector:
+        device:
+          filter:
+            - integration: mqtt
+          multiple: false
+
+    mqtt_action_topic:
+      name: MQTT Action-Topic (Fallback für GreenPower_2)
+      description: >
+        Nur nötig, wenn der Schalter keine MQTT-Device-Trigger erzeugt,
+        z. B. zigbee2mqtt/Schalter_Wohnzimmer/action
+      default: ""
+      selector:
+        text:
+
+    scene_buttons:
+      name: Szenen-Tasten
+      default:
+        - press_1
+        - press_3
+        - press_1_and_3
+      selector:
+        select:
+          multiple: true
+          options:
+            - press_1
+            - press_3
+            - press_1_and_3
+            - press_1_release
+            - press_3_release
+
+    scenes:
+      name: Szenen in Reihenfolge
+      default: []
+      selector:
+        entity:
+          domain: scene
+          multiple: true
+
+    lights_off_left:
+      name: Leuchten aus - Unten Links
+      default: []
+      selector:
+        entity:
+          domain: light
+          multiple: true
+
+    lights_off_right:
+      name: Leuchten aus - Unten Rechts
+      default: []
+      selector:
+        entity:
+          domain: light
+          multiple: true
+
+    lights_off_both:
+      name: Leuchten aus - Beide Unten
+      default: []
+      selector:
+        entity:
+          domain: light
+          multiple: true
+
+    reset_timeout:
+      name: Zeitfenster bis Reset (Sekunden)
+      default: 15
+      selector:
+        number:
+          min: 2
+          max: 3600
+          step: 1
+          mode: box
+          unit_of_measurement: s
+
+mode: restart
+max_exceeded: silent
+
+variables:
+  scenes: !input scenes
+  lights_off_left: !input lights_off_left
+  lights_off_right: !input lights_off_right
+  lights_off_both: !input lights_off_both
+  scene_buttons: !input scene_buttons
+  mqtt_action_topic: !input mqtt_action_topic
+
+trigger:
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: press_1
+    id: press_1
+
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: press_3
+    id: press_3
+
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: press_1_and_3
+    id: press_1_and_3
+
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: press_2
+    id: press_2
+
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: press_4
+    id: press_4
+
+  - platform: device
+    domain: mqtt
+    device_id: !input switch_device
+    type: action
+    subtype: press_2_and_4
+    id: press_2_and_4
+
+condition:
+  - condition: template
+    value_template: >
+      {{ trigger.id in (scene_buttons + ['press_2', 'press_4', 'press_2_and_4']) }}
+
+action:
+  - variables:
+      anzahl: "{{ scenes | count }}"
+      current_cmd: "{{ trigger.id }}"
+      schritt: 0
+
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ current_cmd == 'press_2' }}"
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: "{{ lights_off_left }}"
+          - stop: "Unten links ausgeschaltet"
+
+      - conditions:
+          - condition: template
+            value_template: "{{ current_cmd == 'press_4' }}"
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: "{{ lights_off_right }}"
+          - stop: "Unten rechts ausgeschaltet"
+
+      - conditions:
+          - condition: template
+            value_template: "{{ current_cmd == 'press_2_and_4' }}"
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: "{{ lights_off_both }}"
+          - stop: "Beide unten ausgeschaltet"
+
+  - if:
+      - condition: template
+        value_template: "{{ anzahl | int == 0 }}"
+    then:
+      - stop: "Keine Szenen konfiguriert"
+
+  - repeat:
+      while:
+        - condition: template
+          value_template: "{{ true }}"
+      sequence:
+        - variables:
+            idx: "{{ (schritt | int) % (anzahl | int) }}"
+        - action: scene.turn_on
+          target:
+            entity_id: "{{ scenes[idx | int] }}"
+
+        - variables:
+            schritt: "{{ schritt | int + 1 }}"
+
+        - repeat:
+            sequence:
+              - wait_for_trigger:
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: press_1
+                    id: press_1
+
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: press_3
+                    id: press_3
+
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: press_1_and_3
+                    id: press_1_and_3
+
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: press_2
+                    id: press_2
+
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: press_4
+                    id: press_4
+
+                  - platform: device
+                    domain: mqtt
+                    device_id: !input switch_device
+                    type: action
+                    subtype: press_2_and_4
+                    id: press_2_and_4
+                timeout:
+                  seconds: !input reset_timeout
+                continue_on_timeout: true
+            until:
+              - condition: template
+                value_template: >
+                  {{
+                    wait.trigger is none
+                    or wait.trigger.id in (scene_buttons + ['press_2', 'press_4', 'press_2_and_4'])
+                  }}
+
+        - if:
+            - condition: template
+              value_template: "{{ wait.trigger is none }}"
+          then:
+            - stop: "Zeitfenster abgelaufen - Reset"
+
+        - choose:
+            - conditions:
+                - condition: template
+                  value_template: "{{ wait.trigger.id == 'press_2' }}"
+              sequence:
+                - action: light.turn_off
+                  target:
+                    entity_id: "{{ lights_off_left }}"
+                - stop: "Unten links ausgeschaltet"
+
+            - conditions:
+                - condition: template
+                  value_template: "{{ wait.trigger.id == 'press_4' }}"
+              sequence:
+                - action: light.turn_off
+                  target:
+                    entity_id: "{{ lights_off_right }}"
+                - stop: "Unten rechts ausgeschaltet"
+
+            - conditions:
+                - condition: template
+                  value_template: "{{ wait.trigger.id == 'press_2_and_4' }}"
+              sequence:
+                - action: light.turn_off
+                  target:
+                    entity_id: "{{ lights_off_both }}"
+                - stop: "Beide unten ausgeschaltet"
